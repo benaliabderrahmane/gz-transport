@@ -6,7 +6,9 @@ Previous Tutorial: \ref zenohconfig
 
 A transport plugin is a library that moves the messages of Gazebo Transport
 between processes, in place of ZeroMQ or Zenoh. It is loaded at run time, so
-neither Gazebo Transport nor the programs that use it are compiled again.
+neither Gazebo Transport nor the programs that use it are compiled again for a
+new plugin. Programs built with an older version of Gazebo Transport must be
+compiled again once, because a part of it is compiled into them.
 
 ```
 GZ_TRANSPORT_IMPLEMENTATION=foo ./publisher
