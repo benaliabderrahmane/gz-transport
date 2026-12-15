@@ -473,6 +473,48 @@ namespace gz
         this->threadReception = std::thread(&Discovery::RecvMessages, this);
       }
 
+      /// \brief Start without network discovery: ExternalUpdate() provides the
+      /// information.
+      public: void StartExternal()
+      {
+        std::lock_guard<std::mutex> lock(this->mutex);
+        this->enabled = true;
+        this->external = true;
+        this->initialized = true;
+      }
+
+      /// \brief An entity of another process appeared or disappeared.
+      /// \param[in] _pub The entity.
+      /// \param[in] _subscriber True for a subscriber, false for a publisher or
+      /// a service.
+      /// \param[in] _alive True if it appeared.
+      public: void ExternalUpdate(const Pub &_pub, bool _subscriber,
+                                  bool _alive)
+      {
+        DiscoveryCallback<Pub> cb;
+        {
+          std::lock_guard<std::mutex> lock(this->mutex);
+          auto &storage = _subscriber ? this->remoteSubscribers : this->info;
+          if (_alive)
+          {
+            if (!storage.AddPublisher(_pub))
+              return;
+            cb = _subscriber ? this->registrationCb : this->connectionCb;
+          }
+          else
+          {
+            storage.DelPublisherByNode(_pub.Topic(), _pub.PUuid(),
+              _pub.NUuid());
+            if (_subscriber)
+              cb = this->unregistrationCb;
+          }
+        }
+
+        // Outside the lock to avoid a deadlock with NodeShared::mutex.
+        if (cb)
+          cb(_pub);
+      }
+
 #ifdef HAVE_ZENOH
       /// \brief Start the graph cache.
       public: void Start(std::shared_ptr<zenoh::Session> _session,
@@ -1448,6 +1490,9 @@ namespace gz
                    const msgs::Discovery::Type _type,
                    const T &_pub) const
       {
+        if (this->external)
+          return;
+
         gz::msgs::Discovery discoveryMsg;
         discoveryMsg.set_version(this->Version());
         discoveryMsg.set_type(_type);
@@ -1854,6 +1899,9 @@ namespace gz
 
       /// \brief ToDo: Find a better way.
       private: bool useZenoh = false;
+
+      /// \brief See StartExternal().
+      private: bool external = false;
     };
 
     /// \def MsgDiscovery

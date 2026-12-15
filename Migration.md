@@ -10,6 +10,11 @@ release will remove the deprecated code.
 
 ### Modifications
 
+1. `GZ_TRANSPORT_IMPLEMENTATION` with a name other than `zeromq` and `zenoh`
+   loads a transport plugin. Creating the first `Node` throws
+   `gz::transport::Exception` if there is no such plugin. The unknown name
+   used to be ignored, with a message.
+
 1. On the Zenoh implementation, the asynchronous `Node::Request`
    overload (callback based) now sends the query asynchronously, like
    the ZeroMQ implementation always did. Earlier Zenoh versions of

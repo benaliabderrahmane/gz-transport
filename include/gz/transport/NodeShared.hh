@@ -28,6 +28,7 @@
 #endif
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -214,6 +215,16 @@ namespace gz::transport
     public: void SendPendingRemoteReqs(const std::string &_topic,
                                        const std::string &_reqType,
                                        const std::string &_repType);
+
+    /// \brief Listen to the publishers that a transport plugin reports, from
+    /// this process or others. The built-in implementations have their own
+    /// discovery for this.
+    /// \param[in] _id Identifies the listener.
+    /// \param[in] _cb Called for each new publisher, or null to stop. Once
+    /// this function returned, the previous callback is not running.
+    /// \return False if the implementation is not a plugin.
+    public: bool NewPublisherCb(const void *_id,
+      const std::function<void(const MessagePublisher &)> &_cb);
 
     /// \brief Callback executed when the discovery detects new topics.
     /// \param[in] _pub Information of the publisher in charge of the topic.

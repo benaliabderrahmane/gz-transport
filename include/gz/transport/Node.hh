@@ -122,6 +122,13 @@ namespace gz::transport
       /// \param[in] _publisher A message publisher.
       public: explicit Publisher(const MessagePublisher &_publisher);
 
+      /// \brief Constructor.
+      /// \param[in] _publisher A message publisher.
+      /// \param[in] _pluginPublisher The publisher of the transport plugin, or
+      /// null if the topic stays inside this process.
+      public: explicit Publisher(const MessagePublisher &_publisher,
+                                 void *_pluginPublisher);
+
 #ifdef HAVE_ZENOH
       /// \brief Constructor.
       /// \param[in] _publisher A message publisher.

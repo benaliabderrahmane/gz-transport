@@ -26,6 +26,11 @@ if (HAVE_ZENOH)
     zenohTeardownFromCallback.cc)
 endif()
 
+# Transport plugins are loaded with dlopen().
+if (UNIX)
+  list(APPEND tests transportPlugin.cc)
+endif()
+
 # Test symbols having the right name on linux only.
 if (UNIX AND NOT APPLE)
   configure_file(all_symbols_have_version.bash.in
@@ -94,3 +99,27 @@ foreach(AUX_EXECUTABLE ${auxiliary_files})
     )
   endif()
 endforeach(AUX_EXECUTABLE)
+
+# Plugins for transportPlugin.cc: a working one and two that must be refused.
+if (TARGET INTEGRATION_transportPlugin)
+  foreach(plugin fake badversion)
+    add_library(gz-transport-${plugin} SHARED fakeTransportPlugin.cc)
+    target_link_libraries(gz-transport-${plugin}
+      PRIVATE ${PROJECT_LIBRARY_TARGET_NAME})
+  endforeach()
+  target_compile_definitions(gz-transport-fake
+    PRIVATE FAKE_ABI_VERSION=GZ_TRANSPORT_PLUGIN_ABI_VERSION)
+  target_compile_definitions(gz-transport-badversion
+    PRIVATE FAKE_ABI_VERSION=0)
+  file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/noentry.cc
+    CONTENT "int noentry;\n")
+  add_library(gz-transport-noentry SHARED
+    ${CMAKE_CURRENT_BINARY_DIR}/noentry.cc)
+  add_dependencies(INTEGRATION_transportPlugin
+    gz-transport-fake gz-transport-badversion gz-transport-noentry)
+  target_link_libraries(INTEGRATION_transportPlugin
+    ${PROJECT_LIBRARY_TARGET_NAME}-log ${CMAKE_DL_LIBS})
+  set_property(TEST INTEGRATION_transportPlugin APPEND PROPERTY ENVIRONMENT
+    "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:gz-transport-fake>:$ENV{LD_LIBRARY_PATH}"
+    "DYLD_LIBRARY_PATH=$<TARGET_FILE_DIR:gz-transport-fake>")
+endif()

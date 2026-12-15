@@ -126,6 +126,10 @@ class gz::transport::log::Recorder::Implementation
   /// \brief node used to create subscriptions
   public: Node node;
 
+  /// \brief The shared node, kept because NodeShared::Instance() cannot be
+  /// called when a global recorder is destroyed.
+  public: NodeShared *nodeShared = nullptr;
+
   /// \brief Clock to synchronize and stamp messages with.
   public: const Clock *clock;
 
@@ -181,6 +185,7 @@ Recorder::Implementation::Implementation()
   };
 
   auto shared = NodeShared::Instance();
+  this->nodeShared = shared;
 
   this->discovery = std::make_unique<MsgDiscovery>(
       Uuid().ToString(), shared->discoveryIP, shared->msgDiscPort);
@@ -189,6 +194,10 @@ Recorder::Implementation::Implementation()
   {
     this->OnAdvertisement(_publisher);
   };
+
+  // A transport plugin reports the publishers itself.
+  if (shared->NewPublisherCb(this, cb))
+    return;
 
   this->discovery->ConnectionsCb(cb);
   if (shared->GzImplementation() == "zeromq")
@@ -209,6 +218,7 @@ Recorder::Implementation::Implementation()
 //////////////////////////////////////////////////
 Recorder::Implementation::~Implementation()
 {
+  this->nodeShared->NewPublisherCb(this, nullptr);
   this->StopDataWriter();
 }
 

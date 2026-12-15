@@ -19,10 +19,12 @@
 #define GZ_TRANSPORT_NODESHAREDPRIVATE_HH_
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <list>
 #include <map>
 #include <memory>
@@ -42,6 +44,7 @@
 #include "gz/transport/config.hh"
 #include "gz/transport/Exception.hh"
 #include "gz/transport/Node.hh"
+#include "gz/transport/TransportPlugin.hh"
 #include "Discovery.hh"
 #include "ShmHelpers.hh"
 #include "WireSubscriptions.hh"
@@ -90,13 +93,8 @@ namespace gz::transport
       if (env("GZ_TRANSPORT_IMPLEMENTATION", gzImpl) && !gzImpl.empty())
       {
         std::transform(gzImpl.begin(), gzImpl.end(), gzImpl.begin(), ::tolower);
-        if (gzImpl == "zeromq" || gzImpl == "zenoh")
-          this->gzImplementation = gzImpl;
-        else
-        {
-          std::cerr << "Unrecognized value in GZ_TRANSPORT_IMPLEMENTATION. ["
-                    << gzImpl << "]. Ignoring this value" << std::endl;
-        }
+        // Any other name than zeromq and zenoh is a plugin (see InitPlugin).
+        this->gzImplementation = gzImpl;
       }
 
       // Create resources based on implementation.
@@ -196,6 +194,38 @@ namespace gz::transport
       }
 #endif
     }
+
+    /// \brief Load and start the transport plugin that gzImplementation
+    /// names, and start the discovery with it.
+    /// \param[in] _shared The NodeShared that owns this object.
+    /// \throws gz::transport::Exception if the plugin cannot be used.
+    public: void InitPlugin(NodeShared &_shared);
+
+    /// \brief The plugin reported a change in the graph.
+    /// \param[in] _entity The entity.
+    /// \param[in] _alive True if it appeared, false if it disappeared.
+    public: void OnPluginEntity(const gz_transport_entity &_entity,
+                                bool _alive);
+
+    /// \brief Tell the plugin which message types to receive on a topic.
+    /// The caller holds NodeShared::mutex.
+    /// \param[in] _topic Fully qualified topic name.
+    /// \param[in] _types Message types, empty to stop.
+    /// \return True on success.
+    public: bool SetPluginSubscription(const std::string &_topic,
+                                       const std::set<std::string> &_types);
+
+    /// \brief Give the pending requests of a service to this process if it
+    /// offers the service, or to the plugin.
+    /// \param[in] _service Fully qualified service name.
+    /// \param[in] _reqType Request type.
+    /// \param[in] _repType Response type.
+    public: void SendPluginRequests(const std::string &_service,
+                                    const std::string &_reqType,
+                                    const std::string &_repType);
+
+    /// \brief Try again the requests that the plugin could not send.
+    public: void RetryPluginRequests();
 
     /// \brief Initialize security
     public: void SecurityInit();
@@ -592,8 +622,32 @@ namespace gz::transport
     /// \brief IP address of this host.
     public: std::string hostAddr;
 
-    /// \brief Underlying middleware implementation.
-    /// Supported values are: [zenoh, zeromq].
+    /// \brief The transport plugin, or null with a built-in implementation.
+    public: const gz_transport_plugin *plugin = nullptr;
+
+    /// \brief First argument of the plugin's functions.
+    public: void *pluginSelf = nullptr;
+
+    /// \brief The functions that the plugin calls.
+    public: gz_transport_host pluginHost = {};
+
+    /// \brief The owner of this object, for the plugin's calls.
+    public: NodeShared *pluginShared = nullptr;
+
+    /// \brief Service, request type and response type of the requests that the
+    /// plugin could not send. Protected by NodeShared::mutex.
+    public: std::set<std::array<std::string, 3>> pluginRetries;
+
+    /// \brief Protect newPublisherCbs. Never lock it while holding
+    /// NodeShared::mutex: the callbacks lock that one.
+    public: std::mutex newPublisherCbsMutex;
+
+    /// \brief See NodeShared::NewPublisherCb().
+    public: std::map<const void *,
+            std::function<void(const MessagePublisher &)>> newPublisherCbs;
+
+    /// \brief Underlying middleware implementation: zenoh, zeromq or the name
+    /// of a plugin.
     public: std::string gzImplementation =
                 std::string(GZ_TRANSPORT_DEFAULT_IMPLEMENTATION);
   };

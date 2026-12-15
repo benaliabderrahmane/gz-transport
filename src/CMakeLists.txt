@@ -13,6 +13,7 @@ target_link_libraries(${PROJECT_LIBRARY_TARGET_NAME}
   PRIVATE
     CPPZMQ::CPPZMQ
     ${ZeroMQ_TARGET}
+    ${CMAKE_DL_LIBS}
 )
 
 if (HAVE_ZENOH)

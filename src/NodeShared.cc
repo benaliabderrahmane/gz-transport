@@ -388,6 +388,18 @@ NodeShared::NodeShared()
             this->dataPtr->srvDiscovery.get(), std::placeholders::_1));
   }
 #endif
+  else if (impl != "zenoh")
+  {
+    this->dataPtr->InitPlugin(*this);
+
+    std::string user, pass;
+    if (userPass(user, pass))
+    {
+      std::cerr << "GZ_TRANSPORT_USERNAME and GZ_TRANSPORT_PASSWORD are "
+                << "ignored: the transport plugin [" << impl
+                << "] has no authentication" << std::endl;
+    }
+  }
 
   // Create the local publish thread.
   this->dataPtr->pubThread = std::thread(&NodeSharedPrivate::PublishThread,
@@ -932,6 +944,12 @@ void NodeShared::RecvSrvResponse()
 void NodeShared::SendPendingRemoteReqs(const std::string &_topic,
   const std::string &_reqType, const std::string &_repType)
 {
+  if (this->dataPtr->plugin)
+  {
+    this->dataPtr->SendPluginRequests(_topic, _reqType, _repType);
+    return;
+  }
+
   std::string responserAddr;
   std::string responserId;
   SrvAddresses_M addresses;
@@ -1442,7 +1460,10 @@ bool NodeShared::InitializeSockets()
 bool NodeShared::TopicPublishers(const std::string &_topic,
                                  SrvAddresses_M &_publishers) const
 {
-  return this->dataPtr->srvDiscovery->Publishers(_topic, _publishers);
+  // The caller sends its requests when there is a publisher. A plugin can know
+  // a responder before it reports it, so always let it try.
+  return this->dataPtr->srvDiscovery->Publishers(_topic, _publishers) ||
+         this->dataPtr->plugin;
 }
 
 /////////////////////////////////////////////////
@@ -1454,7 +1475,22 @@ bool NodeShared::DiscoverService(const std::string &_topic) const
 /////////////////////////////////////////////////
 bool NodeShared::AdvertisePublisher(const ServicePublisher &_publisher)
 {
-  return this->dataPtr->srvDiscovery->Advertise(_publisher);
+  if (!this->dataPtr->srvDiscovery->Advertise(_publisher))
+    return false;
+
+  const gz_transport_plugin *plugin = this->dataPtr->plugin;
+  if (!plugin || _publisher.Options().Scope() == Scope_t::PROCESS)
+    return true;
+
+  if (plugin->advertise_service(this->dataPtr->pluginSelf,
+        _publisher.Topic().c_str(), _publisher.ReqTypeName().c_str(),
+        _publisher.RepTypeName().c_str(), _publisher.NUuid().c_str()))
+  {
+    return true;
+  }
+  this->dataPtr->srvDiscovery->Unadvertise(_publisher.Topic(),
+    _publisher.NUuid());
+  return false;
 }
 
 /////////////////////////////////////////////////
@@ -2053,6 +2089,9 @@ void NodeShared::SrvPublishThread()
   // Loop until exits
   while (!this->dataPtr->exit)
   {
+    if (this->dataPtr->plugin)
+      this->dataPtr->RetryPluginRequests();
+
     ServicePublisher nextSrvPublisher;
 
     // Lock the mutex, and acquire the next publisher to be checked.
@@ -2360,6 +2399,11 @@ bool NodeShared::Unsubscribe(const std::string &_topic,
         LocalSubscriberTypes(this->localSubscribers, fullyQualifiedTopic),
         this->pUuid);
     }
+    else if (this->dataPtr->plugin)
+    {
+      this->dataPtr->SetPluginSubscription(fullyQualifiedTopic,
+        LocalSubscriberTypes(this->localSubscribers, fullyQualifiedTopic));
+    }
 
     // Check if there are still local subscribers in this node. If so then we
     // are done here. Otherwise, let others know that this node is no longer
@@ -2436,6 +2480,21 @@ bool NodeShared::RemoveSubscribedTopic(
 }
 
 //////////////////////////////////////////////////
+bool NodeShared::NewPublisherCb(const void *_id,
+  const std::function<void(const MessagePublisher &)> &_cb)
+{
+  if (!this->dataPtr->plugin)
+    return false;
+
+  std::lock_guard<std::mutex> lock(this->dataPtr->newPublisherCbsMutex);
+  if (_cb)
+    this->dataPtr->newPublisherCbs[_id] = _cb;
+  else
+    this->dataPtr->newPublisherCbs.erase(_id);
+  return true;
+}
+
+//////////////////////////////////////////////////
 bool NodeShared::SubscribeHelper(const std::string &_fullyQualifiedTopic,
                                  const std::string &_nUuid)
 {
@@ -2450,6 +2509,11 @@ bool NodeShared::SubscribeHelper(const std::string &_fullyQualifiedTopic,
       this->dataPtr->UpdateSubscription(_fullyQualifiedTopic,
         LocalSubscriberTypes(this->localSubscribers, _fullyQualifiedTopic),
         this->pUuid);
+    }
+    else if (this->dataPtr->plugin)
+    {
+      return this->dataPtr->SetPluginSubscription(_fullyQualifiedTopic,
+        LocalSubscriberTypes(this->localSubscribers, _fullyQualifiedTopic));
     }
   }
 

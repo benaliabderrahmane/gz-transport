@@ -20,6 +20,7 @@ Gazebo @GZ_DESIGNATION_CAP@ library and how to use the library effectively.
 12. \subpage development "Development"
 13. \subpage topicstatistics "Topic Statistics"
 14. \subpage zenohconfig "Zenoh Configuration"
+15. \subpage transportplugins "Transport Plugins"
 
 ## License
 

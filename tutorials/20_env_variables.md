@@ -60,9 +60,10 @@ Below are descriptions of the available environment variables:
     different networks.
     * *Available in backend:*: zeromq
 * **GZ_TRANSPORT_IMPLEMENTATION**
-    * *Value allowed*: [zeromq, zenoh]
+    * *Value allowed*: [zeromq, zenoh], or the name of a transport plugin
     * *Default value*: zeromq
-    * *Description*: Sets the middleware backend.
+    * *Description*: Sets the middleware backend. Any other name loads a
+    plugin, see \ref transportplugins. It is an error if there is none.
     * *Available in backend:*: zeromq, zenoh
 * **GZ_TRANSPORT_ZENOH_CONFIG_OVERRIDE**
     * *Value allowed*: Semicolon-separated `key=value` pairs

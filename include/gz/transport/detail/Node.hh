@@ -164,7 +164,7 @@ namespace gz::transport
 
     // Insert the callback into the handler.
     std::string impl = this->Shared()->GzImplementation();
-    if (impl == "zeromq")
+    if (impl != "zenoh")
     {
       subscrHandlerPtr->SetCallback(std::move(_cb));
     }
@@ -309,7 +309,7 @@ namespace gz::transport
 
     // Insert the callback into the handler.
     std::string impl = this->Shared()->GzImplementation();
-    if (impl == "zeromq")
+    if (impl != "zenoh")
       repHandlerPtr->SetCallback(_cb);
 #ifdef HAVE_ZENOH
     else if (impl == "zenoh")
@@ -331,7 +331,7 @@ namespace gz::transport
     this->Shared()->Repliers().AddHandler(
       fullyQualifiedTopic, this->NodeUuid(), repHandlerPtr);
 
-    if (impl == "zeromq")
+    if (impl != "zenoh")
     {
       // Notify the discovery service to register and advertise my responser.
       ServicePublisher publisher(fullyQualifiedTopic,

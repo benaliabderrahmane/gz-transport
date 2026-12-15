@@ -18,7 +18,8 @@ messages using the Protobuf utils, and then exchange them between the nodes.
 Gazebo Transport discovers, serializes and delivers messages to the
 destinations using a combination of custom code and a middleware backend.
 Currently, two middleware backends are available:
-[ZeroMQ](http://zeromq.org/) and [Zenoh](https://zenoh.io/).
+[ZeroMQ](http://zeromq.org/) and [Zenoh](https://zenoh.io/). Others can be
+loaded at run time, see \ref transportplugins.
 
 ## How do I specify my middleware backend?
 
