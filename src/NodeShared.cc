@@ -392,6 +392,14 @@ NodeShared::NodeShared()
   {
     this->dataPtr->pluginHost = std::make_unique<TransportPluginHost>(
       impl, *this, *this->dataPtr);
+
+    std::string user, pass;
+    if (userPass(user, pass))
+    {
+      std::cerr << "GZ_TRANSPORT_USERNAME and GZ_TRANSPORT_PASSWORD have no "
+                << "effect: the transport plugin [" << impl
+                << "] has no authentication." << std::endl;
+    }
   }
 
   // Create the local publish thread.

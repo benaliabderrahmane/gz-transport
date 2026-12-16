@@ -82,7 +82,15 @@ TEST(TransportPlugin, Errors)
 
   // It can be used once the reason is gone.
   std::filesystem::create_directory(directory);
+
+  // Plugins have no authentication. This warns who asked for it.
+  ASSERT_TRUE(utils::setenv("GZ_TRANSPORT_USERNAME", "user"));
+  ASSERT_TRUE(utils::setenv("GZ_TRANSPORT_PASSWORD", "pass"));
+  testing::internal::CaptureStderr();
   transport::Node node;
+  EXPECT_NE(testing::internal::GetCapturedStderr().find(
+    "GZ_TRANSPORT_PASSWORD"), std::string::npos);
+
   std::function<void(const msgs::Int32 &)> onMessage =
     [](const msgs::Int32 &) {};
   std::function<bool(const msgs::Int32 &, msgs::Int32 &)> onRequest =

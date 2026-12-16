@@ -68,4 +68,5 @@ The tests that are specific to ZeroMQ or Zenoh are skipped.
 
 * Topic statistics only exist with ZeroMQ.
 * As with Zenoh, the scope `HOST` is the same as `ALL`.
-* A plugin decides what `GZ_TRANSPORT_USERNAME` and `GZ_TRANSPORT_PASSWORD` do.
+* There is no authentication: `GZ_TRANSPORT_USERNAME` and
+  `GZ_TRANSPORT_PASSWORD` only print a warning.
