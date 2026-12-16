@@ -156,17 +156,28 @@ flaky_test_srcs = [
     "src/Node_TEST.cc",
 ]
 
+# Tests that run a second time with the example plugin.
+plugin_test_srcs = [
+    "src/NodeShared_TEST.cc",
+    "src/Node_TEST.cc",
+]
+
 [cc_test(
-    name = src.replace("/", "_").replace(".cc", "").replace("src_", ""),
+    name = src.replace("/", "_").replace(".cc", "").replace("src_", "") + suffix,
     srcs = [src],
     copts = [
         "-Wno-private-header",
     ],
-    data = ["//test:test_configs"],
+    data = ["//test:test_configs"] + (
+        ["//test:libgz-transport-loopback.so"] if suffix else []
+    ),
     env = {
         "GZ_BAZEL": "1",
         "GZ_IP": "127.0.0.1",
-    },
+    } | ({
+        "GZ_TRANSPORT_IMPLEMENTATION": "loopback",
+        "LD_LIBRARY_PATH": "test",
+    } if suffix else {}),
     flaky = src in flaky_test_srcs,
     deps = [
         ":gz-transport",
@@ -183,4 +194,7 @@ flaky_test_srcs = [
         "@gz-utils//:Environment",
         "@gz-utils//:ExtraTestMacros",
     ],
-) for src in test_sources]
+) for src in test_sources for suffix in [
+    "",
+    "_loopback",
+] if not suffix or src in plugin_test_srcs]

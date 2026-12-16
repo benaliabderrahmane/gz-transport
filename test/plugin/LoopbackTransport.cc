@@ -358,6 +358,10 @@ class LoopbackTransport : public TransportPlugin
       this->host->OnResponse(
         _parts[1], _parts[2], _parts[3], _parts[4], _parts[5] == "1");
     }
+    else if (_parts[0] == "exit")
+    {
+      this->Discover();
+    }
     else
     {
       std::string response;
@@ -419,6 +423,12 @@ class LoopbackTransport : public TransportPlugin
     std::lock_guard<std::mutex> lock(this->mutex);
     std::error_code error;
     fs::remove(this->directory / this->processUuid, error);
+    // Do not let the others wait for their next look at the files.
+    for (auto &[uuid, process] : this->processes)
+    {
+      if (uuid != this->processUuid)
+        Send(process, {"exit"});
+    }
     this->processes.clear();
     this->receiver.close();
     this->context.close();
