@@ -84,6 +84,7 @@ cc_library(
         "@cppzmq",
         "@gz-msgs",
         "@gz-msgs//:gzmsgs_cc_proto",
+        "@gz-plugin//:loader",
         "@gz-utils//:SuppressWarning",
         "@libuuid",
         "@libzmq",

@@ -15,188 +15,224 @@
  *
 */
 
-/// \file TransportPlugin.hh
-/// \brief C interface of a transport implementation loaded at run time.
-///
-/// GZ_TRANSPORT_IMPLEMENTATION=<name> loads libgz-transport-<name>.so, unless
-/// <name> is a built-in implementation. The library exports
-/// gz_transport_plugin_get().
-///
-/// Rules that apply to the whole interface:
-///  * Pointers passed to a function are only valid until it returns. The
-///    exceptions are gz_transport_plugin and gz_transport_host, which live
-///    until the process exits.
-///  * Strings are never null. Names are fully qualified ("@/partition@/topic").
-///  * Payloads are serialized messages. A plugin does not interpret them.
-///  * gz-transport calls the plugin from any thread, often while holding its
-///    own mutex. A plugin must therefore not hold a lock that its functions
-///    take while it calls the host.
-///  * A plugin calls the host from its own threads, never from inside one of
-///    its functions. Only init() may report entities before it returns.
-///  * The plugin is never unloaded or told to stop. Use atexit() to clean up.
-///    Global objects of the program can still call the functions after that,
-///    and so can a forked child with the objects of its parent.
-
 #ifndef GZ_TRANSPORT_TRANSPORTPLUGIN_HH_
 #define GZ_TRANSPORT_TRANSPORTPLUGIN_HH_
 
-#include <stdbool.h>  // NOLINT(modernize-deprecated-headers)
-#include <stddef.h>  // NOLINT(modernize-deprecated-headers)
-#include <stdint.h>  // NOLINT(modernize-deprecated-headers)
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <set>
+#include <string>
 
-/// \brief Changes with every incompatible change of this file. A plugin built
-/// for another version is refused.
-#define GZ_TRANSPORT_PLUGIN_ABI_VERSION 1u
+#include "gz/transport/config.hh"
+#include "gz/transport/Export.hh"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/// \brief Kinds of entity.
-enum gz_transport_entity_kind
+namespace gz::transport
 {
-  GZ_TRANSPORT_PUBLISHER = 0,
-  GZ_TRANSPORT_SUBSCRIBER = 1,
-  GZ_TRANSPORT_SERVICE = 2
-};
+  // Inline bracket to help doxygen filtering.
+  inline namespace GZ_TRANSPORT_VERSION_NAMESPACE {
+  //
+  /// \brief A publisher, a subscriber or a service of any process.
+  struct TransportEntity
+  {
+    /// \brief What the entity is.
+    enum class Kind
+    {
+      /// \brief A topic publisher.
+      PUBLISHER,
+      /// \brief The subscription of a process to a topic, for one type.
+      SUBSCRIBER,
+      /// \brief A service.
+      SERVICE
+    };
 
-/// \brief A publisher, a subscriber or a service of any process.
-typedef struct gz_transport_entity
-{
-  /// \brief One of gz_transport_entity_kind.
-  uint32_t kind;
+    /// \brief What the entity is.
+    Kind kind;
 
-  /// \brief Topic or service name.
-  const char *name;
+    /// \brief Fully qualified topic or service name.
+    std::string name;
 
-  /// \brief The process_uuid that the owner received in init().
-  const char *process_uuid;
+    /// \brief UUID of the process that owns it.
+    std::string processUuid;
 
-  /// \brief The owner's node. Empty for a subscriber: subscriptions belong to
-  /// the process.
-  const char *node_uuid;
+    /// \brief UUID of the node that owns it. Empty for a subscriber.
+    std::string nodeUuid;
 
-  /// \brief Message type, or request type of a service.
-  const char *type;
+    /// \brief Message type, or request type of a service.
+    std::string type;
 
-  /// \brief Response type of a service, empty otherwise.
-  const char *response_type;
-} gz_transport_entity;
+    /// \brief Response type of a service. Empty for the others.
+    std::string responseType;
+  };
 
-/// \brief A service request.
-typedef struct gz_transport_request
-{
-  const char *service;
-  const char *request_type;
-  const char *response_type;
+  /// \brief A service request.
+  struct TransportRequest
+  {
+    /// \brief Fully qualified service name.
+    std::string service;
 
-  /// \brief Together they identify the request. Return them in on_response().
-  const char *node_uuid;
-  const char *request_uuid;
+    /// \brief Request type.
+    std::string requestType;
 
-  /// \brief Where to send the response. Only the plugin gives it a meaning:
-  /// it is empty in send_request() and up to the plugin in on_request().
-  const char *reply_to;
+    /// \brief Response type. Nobody waits for the response if it is
+    /// gz.msgs.Empty.
+    std::string responseType;
 
-  const void *data;
-  size_t size;
-} gz_transport_request;
+    /// \brief UUID of the node that made the request.
+    std::string nodeUuid;
 
-/// \brief What gz-transport provides to the plugin.
-typedef struct gz_transport_host
-{
-  /// \brief First argument of every function below.
-  void *context;
+    /// \brief UUID of the request.
+    std::string requestUuid;
 
-  /// \brief A message arrived from another process.
-  void (*on_message)(void *context, const char *topic, const char *type,
-    const void *data, size_t size);
+    /// \brief Serialized request.
+    std::string data;
+  };
 
-  /// \brief A request arrived from another process. The service runs inside
-  /// this call, which also calls send_response() with the same request.
-  void (*on_request)(void *context, const gz_transport_request *request);
+  /// \class TransportHost TransportPlugin.hh gz/transport/TransportPlugin.hh
+  /// \brief What Gazebo Transport offers to a plugin. The functions can be
+  /// called from any thread of the plugin, but not while it holds a lock that
+  /// the functions of TransportPlugin need: they can run user callbacks, which
+  /// can use Gazebo Transport.
+  class GZ_TRANSPORT_VISIBLE TransportHost
+  {
+    /// \brief Destructor.
+    public: virtual ~TransportHost() = default;
 
-  /// \brief The response to a send_request() of this process arrived.
-  void (*on_response)(void *context, const char *service,
-    const char *node_uuid, const char *request_uuid, bool result,
-    const void *data, size_t size);
+    /// \brief A message arrived from another process. Call this once for each
+    /// message, even if this process subscribes to its type and to
+    /// kGenericMessageType: it calls all the subscribers. The messages of a
+    /// publisher must stay in order.
+    /// \param[in] _topic Fully qualified topic name.
+    /// \param[in] _type Message type.
+    /// \param[in] _data Serialized message.
+    /// \param[in] _size Size of the serialized message.
+    public: virtual void OnMessage(const std::string &_topic,
+                                   const std::string &_type,
+                                   const char *_data,
+                                   std::size_t _size) = 0;
 
-  /// \brief An entity appeared (alive) or disappeared. Report every entity
-  /// once, including those of this process.
-  void (*on_entity)(void *context, const gz_transport_entity *entity,
-    bool alive);
-} gz_transport_host;
+    /// \brief A request arrived from another process. This runs the service.
+    /// \param[in] _request The request.
+    /// \param[out] _response Serialized response, to send back.
+    /// \return Result of the service, to send back. False if this process does
+    /// not offer it any more.
+    public: virtual bool OnRequest(const TransportRequest &_request,
+                                   std::string &_response) = 0;
 
-/// \brief What the plugin provides. Every function is required, except loan
-/// and return_loan, which can both be null.
-typedef struct gz_transport_plugin
-{
-  /// \brief GZ_TRANSPORT_PLUGIN_ABI_VERSION. Always the first member.
-  uint32_t abi_version;
+    /// \brief A response arrived.
+    /// \param[in] _service Service name of the request.
+    /// \param[in] _nodeUuid Node UUID of the request.
+    /// \param[in] _requestUuid UUID of the request.
+    /// \param[in] _response Serialized response.
+    /// \param[in] _result Result of the service.
+    public: virtual void OnResponse(const std::string &_service,
+                                    const std::string &_nodeUuid,
+                                    const std::string &_requestUuid,
+                                    const std::string &_response,
+                                    bool _result) = 0;
 
-  /// \brief Start. Called once, before any other function.
-  /// \return The first argument ("self") of the functions below, or null on
-  /// error.
-  void *(*init)(const char *process_uuid, const gz_transport_host *host);
+    /// \brief An entity appeared or disappeared. Call this once for each,
+    /// including the entities of this process. The plugin must be able to send
+    /// to an entity before it reports it. If a node advertises the same name
+    /// again, report the end of the old entity first.
+    /// \param[in] _entity The entity.
+    /// \param[in] _alive True if it appeared.
+    public: virtual void OnEntity(const TransportEntity &_entity,
+                                  bool _alive) = 0;
+  };
 
-  /// \brief Add a publisher that other processes can see.
-  /// \return The "publisher" argument of the functions below, or null on
-  /// error.
-  void *(*add_publisher)(void *self, const char *topic, const char *type,
-    const char *node_uuid);
+  /// \class TransportPublisher TransportPlugin.hh
+  /// gz/transport/TransportPlugin.hh
+  /// \brief A publisher of a plugin. Its destructor removes the topic. Several
+  /// threads can publish at the same time.
+  /// \sa kGenericMessageType in gz/transport/TransportTypes.hh.
+  class GZ_TRANSPORT_VISIBLE TransportPublisher
+  {
+    /// \brief Destructor.
+    public: virtual ~TransportPublisher() = default;
 
-  /// \brief Remove a publisher.
-  void (*remove_publisher)(void *self, void *publisher);
+    /// \brief Send a message to the other processes that subscribe to its
+    /// type or to kGenericMessageType.
+    /// \param[in] _type Message type. It differs from the type of the
+    /// publisher if that one is kGenericMessageType.
+    /// \param[in] _size Size of the serialized message.
+    /// \param[in] _write Writes the serialized message to a buffer of that
+    /// size, for example in shared memory. Returns false on error.
+    /// \return True on success.
+    public: virtual bool Publish(
+      const std::string &_type, std::size_t _size,
+      const std::function<bool(char *_buffer)> &_write) = 0;
+  };
 
-  /// \brief Ask for memory to serialize a message of the publisher's type
-  /// into. The calling thread ends the loan with either publish() or
-  /// return_loan(). Other threads can publish on the same publisher meanwhile.
-  /// \return The memory, or null to let gz-transport use its own buffer.
-  void *(*loan)(void *self, void *publisher, size_t size);
+  /// \class TransportPlugin TransportPlugin.hh gz/transport/TransportPlugin.hh
+  /// \brief A transport implementation that is loaded at run time.
+  ///
+  /// GZ_TRANSPORT_IMPLEMENTATION=foo loads the library gz-transport-foo, which
+  /// registers its implementation of this class with GZ_ADD_PLUGIN.
+  ///
+  /// There is one object per process. After a successful Init() it is never
+  /// destroyed: use std::atexit() to leave. The functions can still be called
+  /// after that, when global nodes are destroyed.
+  ///
+  /// The functions can be called from any thread. The caller, except of
+  /// Publish(), holds a lock that the functions of TransportHost need. So they
+  /// must not wait for a thread of the plugin, or for another process. Only
+  /// Init() can call TransportHost.
+  class GZ_TRANSPORT_VISIBLE TransportPlugin
+  {
+    /// \brief Destructor.
+    public: virtual ~TransportPlugin() = default;
 
-  /// \brief End a loan without publishing.
-  void (*return_loan)(void *self, void *publisher, void *loan);
+    /// \brief Start. Report the entities that already exist before returning,
+    /// so that short programs see them.
+    /// \param[in] _processUuid UUID of this process.
+    /// \param[in] _host What to call. It is never destroyed.
+    /// \return False if the plugin cannot work. It must then leave no thread.
+    public: virtual bool Init(const std::string &_processUuid,
+                              TransportHost &_host) = 0;
 
-  /// \brief Send a message to the subscribers of other processes.
-  /// \param[in] type Message type. It differs from the publisher's type when
-  /// the publisher is generic.
-  /// \param[in] data The memory of a loan, or any other memory.
-  bool (*publish)(void *self, void *publisher, const char *type,
-    const void *data, size_t size);
+    /// \brief Advertise a topic.
+    /// \param[in] _topic Fully qualified topic name.
+    /// \param[in] _type Message type.
+    /// \param[in] _nodeUuid UUID of the node.
+    /// \return The publisher, or null on error.
+    public: virtual std::unique_ptr<TransportPublisher> Advertise(
+      const std::string &_topic, const std::string &_type,
+      const std::string &_nodeUuid) = 0;
 
-  /// \brief Replace the message types that this process wants to receive on a
-  /// topic.
-  /// \param[in] count Number of types. Zero ends the subscription.
-  bool (*set_subscription)(void *self, const char *topic,
-    const char *const *types, size_t count);
+    /// \brief Change the message types that this process receives on a topic.
+    /// \param[in] _topic Fully qualified topic name.
+    /// \param[in] _types All the types. Empty to stop.
+    /// \return True on success.
+    public: virtual bool Subscribe(const std::string &_topic,
+                                   const std::set<std::string> &_types) = 0;
 
-  /// \brief Offer a service to other processes.
-  bool (*advertise_service)(void *self, const char *service,
-    const char *request_type, const char *response_type,
-    const char *node_uuid);
+    /// \brief Advertise a service. A node advertises a service only once.
+    /// \param[in] _service Fully qualified service name.
+    /// \param[in] _requestType Request type.
+    /// \param[in] _responseType Response type.
+    /// \param[in] _nodeUuid UUID of the node.
+    /// \return True on success.
+    public: virtual bool AdvertiseService(const std::string &_service,
+                                          const std::string &_requestType,
+                                          const std::string &_responseType,
+                                          const std::string &_nodeUuid) = 0;
 
-  /// \brief Remove every type of a service offered by a node. Does nothing if
-  /// the node does not offer it.
-  void (*unadvertise_service)(void *self, const char *service,
-    const char *node_uuid);
+    /// \brief Stop offering a service.
+    /// \param[in] _service Fully qualified service name. It can be one that
+    /// the plugin does not know.
+    /// \param[in] _nodeUuid UUID of the node.
+    public: virtual void UnadvertiseService(const std::string &_service,
+                                            const std::string &_nodeUuid) = 0;
 
-  /// \brief Send a request to one process that offers the service with these
-  /// types.
-  /// \return False if it cannot be sent now, for example because there is
-  /// none. gz-transport then tries again later.
-  bool (*send_request)(void *self, const gz_transport_request *request);
-
-  /// \brief Send the response to a request received with on_request().
-  bool (*send_response)(void *self, const gz_transport_request *request,
-    bool result, const void *data, size_t size);
-} gz_transport_plugin;
-
-/// \brief Type of gz_transport_plugin_get(), the function that a plugin
-/// library exports.
-typedef const gz_transport_plugin *(*gz_transport_plugin_get_t)(void);
-
-#ifdef __cplusplus
+    /// \brief Send a request to another process that offers the service with
+    /// these types. If that process is busy, keep the request for later.
+    /// \param[in] _request The request.
+    /// \return False if there is no such process. The request is then sent
+    /// again after TransportHost::OnEntity() reports one.
+    public: virtual bool SendRequest(const TransportRequest &_request) = 0;
+  };
+  }
 }
-#endif
 
 #endif

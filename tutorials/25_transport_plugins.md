@@ -5,46 +5,67 @@ Previous Tutorial: \ref zenohconfig
 ## Overview
 
 A transport plugin is a library that moves the messages of Gazebo Transport
-between processes, in place of ZeroMQ or Zenoh. It is loaded at run time, so
+between processes, in place of ZeroMQ or Zenoh. It is loaded at run time:
 neither Gazebo Transport nor the programs that use it are compiled again for a
-new plugin. Programs built with an older version of Gazebo Transport must be
-compiled again once, because a part of it is compiled into them.
+new plugin.
 
 ```
 GZ_TRANSPORT_IMPLEMENTATION=foo ./publisher
 ```
 
-This loads `libgz-transport-foo.so` from the library search path
-(`LD_LIBRARY_PATH` for example). Every process must use the same
-implementation: processes with different ones do not see each other. For that
-reason, a plugin that is missing, that fails to start or that was built for
-another version of the interface is an error.
+This loads the library `gz-transport-foo` (`libgz-transport-foo.so` on Linux)
+from the library search path, for example `LD_LIBRARY_PATH`. Names are lower
+case.
 
-Plugins work on Linux and macOS.
+Every process must use the same implementation: processes with different ones
+do not see each other. For that reason, it is an error if the plugin is missing,
+fails to start, or was built for another major version of Gazebo Transport.
 
-## What a plugin does
+## Write a plugin
 
-The interface is the C header `gz/transport/TransportPlugin.hh`. A plugin
-exports one function, `gz_transport_plugin_get()`, which returns a table of
-functions:
+A plugin implements `gz::transport::TransportPlugin`, and registers it with
+[Gazebo Plugin](https://gazebosim.org/libs/plugin/):
 
-* **Topics:** add or remove a publisher, send a message, choose the types to
-  receive. A plugin can also lend memory, so that a message is serialized
-  straight into it (shared memory for example).
-* **Services:** offer a service, send a request, send a response.
-* **Discovery:** the plugin reports the publishers, subscribers and services of
-  all processes as they appear and disappear.
+```
+#include <gz/plugin/Register.hh>
+#include <gz/transport/TransportPlugin.hh>
 
-Gazebo Transport keeps the rest: Protobuf, callbacks, topic names, partitions,
+class Foo : public gz::transport::TransportPlugin
+{
+  // ...
+};
+
+GZ_ADD_PLUGIN(Foo, gz::transport::TransportPlugin)
+```
+
+It has three jobs:
+
+* **Topics:** send messages, and receive the types that this process subscribes
+  to.
+* **Services:** send requests and their responses.
+* **Discovery:** report the publishers, subscribers and services of all
+  processes as they appear and disappear.
+
+Gazebo Transport does the rest: Protobuf, callbacks, topic names, partitions,
 throttling, and everything between nodes of the same process. A plugin only
 sees bytes and type names.
 
-`test/integration/fakeTransportPlugin.cc` is a small example.
+`test/plugin/LoopbackTransport.cc` is a complete example.
+
+## Test a plugin
+
+The tests of Gazebo Transport run with any implementation. Build Gazebo
+Transport with its tests, and run them with the plugin:
+
+```
+export LD_LIBRARY_PATH=<directory of the plugin>:$LD_LIBRARY_PATH
+GZ_TRANSPORT_IMPLEMENTATION=foo ctest
+```
+
+The tests that are specific to ZeroMQ or Zenoh are skipped.
 
 ## Limitations
 
 * Topic statistics only exist with ZeroMQ.
-* Authentication only exists with ZeroMQ. A plugin ignores
-  `GZ_TRANSPORT_USERNAME` and `GZ_TRANSPORT_PASSWORD`, with a warning.
-* `GZ_TRANSPORT_DEFAULT_IMPLEMENTATION`, the default chosen when Gazebo
-  Transport is compiled, cannot be a plugin.
+* As with Zenoh, the scope `HOST` is the same as `ALL`.
+* A plugin decides what `GZ_TRANSPORT_USERNAME` and `GZ_TRANSPORT_PASSWORD` do.

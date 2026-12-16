@@ -90,7 +90,7 @@ sudo apt-get remove libgz-transport.*-dev
 
 Install prerequisites. A clean Ubuntu system will need:
 ```
-sudo apt-get install git cmake pkg-config python3 python3-pybind11 python3-pytest ruby-ronn libprotoc-dev libprotobuf-dev protobuf-compiler uuid-dev libzmq3-dev libgz-msgs12-dev libgz-utils4-cli-dev libzenohc-dev libzenohcpp-dev libsqlite3-dev
+sudo apt-get install git cmake pkg-config python3 python3-pybind11 python3-pytest ruby-ronn libprotoc-dev libprotobuf-dev protobuf-compiler uuid-dev libzmq3-dev libgz-msgs12-dev libgz-plugin5-dev libgz-utils4-cli-dev libzenohc-dev libzenohcpp-dev libsqlite3-dev
 ```
 
 ### macOS
@@ -241,7 +241,7 @@ conda search libgz-transport* --channel conda-forge --info
 
 Install dependencies, replacing `<#>` with the desired versions:
 ```
-conda install libgz-cmake<#> libgz-msgs<#> libgz-tools<#> --channel conda-forge
+conda install libgz-cmake<#> libgz-msgs<#> libgz-plugin<#> libgz-tools<#> --channel conda-forge
 ```
 
 #### Building from Source

@@ -217,7 +217,8 @@ class WireSubscriberTest : public testing::Test
   // Documentation inherited.
   protected: void SetUp() override
   {
-    CHECK_UNSUPPORTED_IMPLEMENTATION("zenoh")
+    if (getTransportImplementation() != "zeromq")
+      GTEST_SKIP() << "Wire subscriptions are specific to ZeroMQ";
 
     this->options.SetPartition(testing::getRandomNumber());
     this->node = std::make_unique<Node>(this->options);

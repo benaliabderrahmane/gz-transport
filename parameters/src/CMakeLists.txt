@@ -21,6 +21,7 @@ gz_build_tests(
   SOURCES ${gtest_sources}
   LIB_DEPS ${param_lib_target} ${EXTRA_TEST_LIB_DEPS} test_config
 )
+gz_transport_test_with_plugin(UNIT_Client_TEST UNIT_Registry_TEST)
 
 if(NOT WIN32)
   add_subdirectory(cmd)

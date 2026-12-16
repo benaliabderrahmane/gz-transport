@@ -73,6 +73,9 @@ namespace gz::transport
   /// If your buffer reaches the maximum capacity data will be dropped.
   int GZ_TRANSPORT_VISIBLE sndHwm();
 
+  // Forward declaration.
+  class TransportPublisher;
+
   /// \class Node Node.hh gz/transport/Node.hh
   /// \brief A class that allows a client to communicate with other peers.
   /// There are two main communication modes: pub/sub messages and service
@@ -122,13 +125,6 @@ namespace gz::transport
       /// \param[in] _publisher A message publisher.
       public: explicit Publisher(const MessagePublisher &_publisher);
 
-      /// \brief Constructor.
-      /// \param[in] _publisher A message publisher.
-      /// \param[in] _pluginPublisher The publisher of the transport plugin, or
-      /// null if the topic stays inside this process.
-      public: explicit Publisher(const MessagePublisher &_publisher,
-                                 void *_pluginPublisher);
-
 #ifdef HAVE_ZENOH
       /// \brief Constructor.
       /// \param[in] _publisher A message publisher.
@@ -138,6 +134,13 @@ namespace gz::transport
                                  zenoh::Publisher &&_zPublisher,
                                  zenoh::LivelinessToken &&_zToken);
 #endif
+
+      /// \brief Constructor.
+      /// \param[in] _publisher A message publisher.
+      /// \param[in] _transportPublisher The publisher of the transport plugin,
+      /// or null if the topic stays inside this process.
+      public: explicit Publisher(const MessagePublisher &_publisher,
+        std::unique_ptr<TransportPublisher> _transportPublisher);
 
       /// \brief Destructor.
       public: virtual ~Publisher();

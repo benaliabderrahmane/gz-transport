@@ -148,6 +148,10 @@ else()
 endif()
 
 #--------------------------------------
+# Find gz-plugin
+gz_find_package(gz-plugin REQUIRED COMPONENTS loader register PRIVATE)
+
+#--------------------------------------
 # Find gz-utils
 gz_find_package(gz-utils REQUIRED COMPONENTS cli)
 
@@ -185,6 +189,33 @@ set(GZ_TRANSPORT_DEFAULT_IMPLEMENTATION "zeromq" CACHE
 if (NOT ${GZ_TRANSPORT_DEFAULT_IMPLEMENTATION} IN_LIST GZ_TRANSPORT_IMPLEMENTATION_LIST)
   message(FATAL_ERROR "Invalid GZ_TRANSPORT_DEFAULT_IMPLEMENTATION value: ${GZ_TRANSPORT_DEFAULT_IMPLEMENTATION}")
 endif()
+
+#============================================================================
+# Tests with a transport plugin
+#============================================================================
+set(PLUGIN_TEST_LIBRARY_PATH
+  "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:gz-transport-loopback>"
+  "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:gz-transport-loopback>")
+
+# Run tests a second time, with the plugin of test/plugin. To use another one,
+# set GZ_TRANSPORT_IMPLEMENTATION and run ctest.
+function(gz_transport_test_with_plugin)
+  foreach(test ${ARGN})
+    if(TARGET ${test})
+      get_test_property(${test} ENVIRONMENT environment)
+      if(NOT environment)
+        set(environment)
+      endif()
+      list(APPEND environment "GZ_TRANSPORT_IMPLEMENTATION=loopback")
+      get_test_property(${test} RUN_SERIAL run_serial)
+      add_test(NAME ${test}_loopback COMMAND ${test})
+      set_tests_properties(${test}_loopback PROPERTIES
+        ENVIRONMENT "${environment}"
+        ENVIRONMENT_MODIFICATION "${PLUGIN_TEST_LIBRARY_PATH}"
+        RUN_SERIAL ${run_serial})
+    endif()
+  endforeach()
+endfunction()
 
 #============================================================================
 # Configure the build

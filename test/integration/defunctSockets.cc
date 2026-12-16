@@ -46,7 +46,8 @@ using namespace std::chrono_literals;
 /// spin on its dead discovery sockets.
 TEST(DefunctSockets, NodeSurvives)
 {
-  CHECK_UNSUPPORTED_IMPLEMENTATION("zenoh");
+  if (transport::getTransportImplementation() != "zeromq")
+    GTEST_SKIP() << "The discovery sockets are specific to ZeroMQ";
 
 #ifndef __APPLE__
   GTEST_SKIP() << "Defunct sockets are a macOS kernel feature";

@@ -11,9 +11,9 @@ target_link_libraries(${PROJECT_LIBRARY_TARGET_NAME}
     gz-utils::gz-utils
     gz-msgs::gz-msgs
   PRIVATE
+    gz-plugin::loader
     CPPZMQ::CPPZMQ
     ${ZeroMQ_TARGET}
-    ${CMAKE_DL_LIBS}
 )
 
 if (HAVE_ZENOH)
@@ -47,6 +47,7 @@ foreach(test ${test_list})
   list(APPEND _env_vars "GZ_VERBOSE=1")
   set_property(TEST ${test} PROPERTY ENVIRONMENT "${_env_vars}")
 endforeach()
+gz_transport_test_with_plugin(UNIT_Node_TEST UNIT_NodeShared_TEST)
 
 if(MSVC)
   # On Windows, UNIT_Discovery_TEST uses some socket functions and therefore

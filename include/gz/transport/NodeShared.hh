@@ -207,6 +207,15 @@ namespace gz::transport
     /// \brief Method in charge of receiving the service call responses.
     public: void RecvSrvResponse();
 
+    /// \brief Be told about the publishers that a transport plugin finds,
+    /// including the ones of this process. The callback runs in a thread of the
+    /// plugin.
+    /// \param[in] _id Identifies the listener.
+    /// \param[in] _cb The callback, or null to remove it.
+    /// \return False if the implementation is not a plugin.
+    public: bool NewPublisherCb(const void *_id,
+      const std::function<void(const MessagePublisher &)> &_cb);
+
     /// \brief Try to send all the requests for a given service call and a
     /// pair of request/response types.
     /// \param[in] _topic Topic name.
@@ -215,16 +224,6 @@ namespace gz::transport
     public: void SendPendingRemoteReqs(const std::string &_topic,
                                        const std::string &_reqType,
                                        const std::string &_repType);
-
-    /// \brief Listen to the publishers that a transport plugin reports, from
-    /// this process or others. The built-in implementations have their own
-    /// discovery for this.
-    /// \param[in] _id Identifies the listener.
-    /// \param[in] _cb Called for each new publisher, or null to stop. Once
-    /// this function returned, the previous callback is not running.
-    /// \return False if the implementation is not a plugin.
-    public: bool NewPublisherCb(const void *_id,
-      const std::function<void(const MessagePublisher &)> &_cb);
 
     /// \brief Callback executed when the discovery detects new topics.
     /// \param[in] _pub Information of the publisher in charge of the topic.

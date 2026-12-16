@@ -100,6 +100,7 @@ if (TARGET UNIT_gz_src_TEST)
   set_tests_properties(UNIT_gz_src_TEST
     PROPERTIES ENVIRONMENT "${_env_vars}"
   )
+  gz_transport_test_with_plugin(UNIT_gz_src_TEST)
 endif()
 
 #===============================================================================

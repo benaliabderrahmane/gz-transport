@@ -145,17 +145,13 @@ class Node::PublisherPrivate
   public: virtual ~PublisherPrivate()
   {
     std::lock_guard<std::recursive_mutex> lk(this->shared->mutex);
+    this->transportPub.reset();
     // Notify the discovery service to unregister and unadvertise my topic.
     if (!this->shared->dataPtr->msgDiscovery->Unadvertise(
            this->publisher.Topic(), this->publisher.NUuid()))
     {
       std::cerr << "~PublisherPrivate() Error unadvertising topic ["
                 << this->publisher.Topic() << "]" << std::endl;
-    }
-    if (this->pluginPub)
-    {
-      this->shared->dataPtr->plugin->remove_publisher(
-        this->shared->dataPtr->pluginSelf, this->pluginPub);
     }
   }
 
@@ -192,9 +188,9 @@ class Node::PublisherPrivate
   public: std::unique_ptr<zenoh::LivelinessToken> zToken;
 #endif
 
-  /// \brief The publisher of the transport plugin, or null without a plugin
-  /// or when the topic stays inside this process.
-  public: void *pluginPub = nullptr;
+  /// \brief The publisher of the transport plugin. Null without a plugin, or
+  /// if the topic stays inside this process.
+  public: std::unique_ptr<TransportPublisher> transportPub;
 
   /// \brief Timestamp of the last callback executed.
   public: Timestamp lastCbTimestamp;
@@ -336,6 +332,14 @@ Node::Publisher::Publisher()
 }
 
 //////////////////////////////////////////////////
+Node::Publisher::Publisher(const MessagePublisher &_publisher,
+                           std::unique_ptr<TransportPublisher> _transportPub)
+  : Publisher(_publisher)
+{
+  this->dataPtr->transportPub = std::move(_transportPub);
+}
+
+//////////////////////////////////////////////////
 Node::Publisher::Publisher(const MessagePublisher &_publisher)
   : dataPtr(std::make_shared<PublisherPrivate>(_publisher))
 {
@@ -344,14 +348,6 @@ Node::Publisher::Publisher(const MessagePublisher &_publisher)
     this->dataPtr->periodNs =
       1e9 / this->dataPtr->publisher.Options().MsgsPerSec();
   }
-}
-
-//////////////////////////////////////////////////
-Node::Publisher::Publisher(const MessagePublisher &_publisher,
-                           void *_pluginPublisher)
-  : Publisher(_publisher)
-{
-  this->dataPtr->pluginPub = _pluginPublisher;
 }
 
 #ifdef HAVE_ZENOH
@@ -473,21 +469,10 @@ bool Node::Publisher::Publish(const ProtoMsg &_msg)
   }
 #endif
 
-  // A plugin can also provide the memory to serialize into.
-  const gz_transport_plugin *plugin = shared->dataPtr->plugin;
-  void *pluginSelf = shared->dataPtr->pluginSelf;
-  void *pluginPub = this->dataPtr->pluginPub;
-  if (pluginPub && plugin->loan && subscribers.haveRemote)
-  {
-    void *loan = plugin->loan(pluginSelf, pluginPub, msgSize);
-    if (loan && _msg.SerializeToArray(loan, msgSize))
-      serializedData = static_cast<const char *>(loan);
-    else if (loan)
-      plugin->return_loan(pluginSelf, pluginPub, loan);
-  }
-
-  // Heap fallback: no memory from zenoh or from the plugin.
-  if (!serializedData && (subscribers.haveRaw || subscribers.haveRemote))
+  // Heap fallback: SHM not available, disabled, or not using zenoh. A plugin
+  // provides the buffer for its remote subscribers.
+  if (!serializedData && (subscribers.haveRaw ||
+      (subscribers.haveRemote && !this->dataPtr->transportPub)))
   {
     // Note: default-initialized on purpose; make_unique would zero the
     // buffer before it is overwritten by the serializer.
@@ -635,16 +620,14 @@ bool Node::Publisher::Publish(const ProtoMsg &_msg)
     }
   }
 #endif
-  else if (plugin)
+  else if (this->dataPtr->transportPub && subscribers.haveRemote)
   {
-    if (pluginPub && subscribers.haveRemote)
-    {
-      return plugin->publish(pluginSelf, pluginPub, publisherMsgType.c_str(),
-        serializedData, msgSize);
-    }
+    return this->dataPtr->transportPub->Publish(publisherMsgType, msgSize,
+      [&](char *_buffer)
+      {
+        return _msg.SerializeToArray(_buffer, msgSize);
+      });
   }
-  else
-    return false;
 
   return true;
 }
@@ -717,17 +700,15 @@ bool Node::Publisher::PublishRaw(
       this->dataPtr->zPub->put(_msgData, std::move(options));
     }
 #endif
-    else if (const gz_transport_plugin *plugin = shared->dataPtr->plugin)
+    else if (this->dataPtr->transportPub)
     {
-      if (this->dataPtr->pluginPub)
-      {
-        return plugin->publish(shared->dataPtr->pluginSelf,
-          this->dataPtr->pluginPub, _msgType.c_str(), _msgData.data(),
-          _msgData.size());
-      }
+      return this->dataPtr->transportPub->Publish(_msgType, _msgData.size(),
+        [&](char *_buffer)
+        {
+          _msgData.copy(_buffer, _msgData.size());
+          return true;
+        });
     }
-    else
-      return false;
   }
 
   return true;
@@ -884,12 +865,8 @@ bool Node::UnadvertiseSrv(const std::string &_topic)
   this->dataPtr->shared->Repliers().RemoveHandlersForNode(
     fullyQualifiedTopic, this->dataPtr->nUuid);
 
-  if (const gz_transport_plugin *plugin =
-        this->dataPtr->shared->dataPtr->plugin)
-  {
-    plugin->unadvertise_service(this->dataPtr->shared->dataPtr->pluginSelf,
-      fullyQualifiedTopic.c_str(), this->dataPtr->nUuid.c_str());
-  }
+  if (const auto &host = this->dataPtr->shared->dataPtr->pluginHost)
+    host->plugin->UnadvertiseService(fullyQualifiedTopic, this->dataPtr->nUuid);
 
   // Notify the discovery service to unregister and unadvertise my services.
   if (!this->dataPtr->shared->dataPtr->srvDiscovery->Unadvertise(
@@ -1421,28 +1398,21 @@ Node::Publisher Node::Advertise(const std::string &_topic,
     return Publisher(publisher, std::move(zPub), std::move(zToken));
   }
 #endif
-  else if (const gz_transport_plugin *plugin =
-             this->Shared()->dataPtr->plugin)
-  {
-    void *pluginPub = nullptr;
-    if (_options.Scope() != Scope_t::PROCESS)
-    {
-      pluginPub = plugin->add_publisher(this->Shared()->dataPtr->pluginSelf,
-        fullyQualifiedTopic.c_str(), _msgTypeName.c_str(),
-        this->NodeUuid().c_str());
-      if (!pluginPub)
-      {
-        std::cerr << "Node::Advertise(): Error advertising topic [" << topic
-                  << "]" << std::endl;
-        return Publisher();
-      }
-    }
 
-    this->Shared()->dataPtr->msgDiscovery->Advertise(publisher);
-    return Publisher(publisher, pluginPub);
+  std::unique_ptr<TransportPublisher> transportPub;
+  if (_options.Scope() != Scope_t::PROCESS)
+  {
+    transportPub = this->Shared()->dataPtr->pluginHost->plugin->Advertise(
+      fullyQualifiedTopic, _msgTypeName, this->NodeUuid());
+    if (!transportPub)
+    {
+      std::cerr << "Node::Advertise(): Error advertising topic [" << topic
+                << "]" << std::endl;
+      return Publisher();
+    }
   }
-  else
-    return Publisher();
+  this->Shared()->dataPtr->msgDiscovery->Advertise(publisher);
+  return Publisher(publisher, std::move(transportPub));
 }
 
 /////////////////////////////////////////////////
@@ -1455,6 +1425,7 @@ bool Node::SubscribeHelper(const std::string &_fullyQualifiedTopic)
               << _fullyQualifiedTopic
               << "]. Did you forget to start the discovery service?"
               << std::endl;
+    return false;
   }
   return true;
 }

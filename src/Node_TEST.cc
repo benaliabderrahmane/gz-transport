@@ -1470,6 +1470,31 @@ TEST(NodeTest, ClassMemberRequestServiceBeforeAdvertise)
 }
 
 //////////////////////////////////////////////////
+/// \brief Make an asynchronous service call, and then, advertise the service
+/// for this process only.
+TEST(NodeTest, RequestServiceBeforeAdvertiseProcessScope)
+{
+  reset();
+
+  msgs::Int32 req;
+  req.set_data(data);
+
+  const std::string service = g_topic + "_process";
+  transport::Node node;
+  EXPECT_TRUE(node.Request(service, req, response));
+
+  transport::AdvertiseServiceOptions opts;
+  opts.SetScope(transport::Scope_t::PROCESS);
+  EXPECT_TRUE(node.Advertise(service, srvEcho, opts));
+
+  transport::waitUntil([&]{ return responseExecuted.load(); });
+  EXPECT_TRUE(responseExecuted);
+  EXPECT_TRUE(srvExecuted);
+
+  reset();
+}
+
+//////////////////////////////////////////////////
 /// \brief Check that the types advertised and published match.
 TEST(NodeTest, TypeMismatch)
 {

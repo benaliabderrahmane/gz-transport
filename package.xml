@@ -14,6 +14,7 @@
 
   <depend>gz-math</depend>
   <depend>gz-msgs</depend>
+  <depend>gz-plugin</depend>
   <depend>gz-tools</depend>
   <depend>gz-utils</depend>
   <depend>libsqlite3-dev</depend>

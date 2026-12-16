@@ -1,6 +1,7 @@
 add_subdirectory(gtest_vendor)
 add_subdirectory(integration)
 add_subdirectory(performance)
+add_subdirectory(plugin)
 add_subdirectory(regression)
 
 configure_file (test_config.hh.in ${PROJECT_BINARY_DIR}/include/test_config.hh)

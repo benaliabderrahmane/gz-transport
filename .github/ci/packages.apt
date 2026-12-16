@@ -2,6 +2,7 @@ cppzmq-dev
 libgz-rotary-cmake-dev
 libgz-rotary-math-dev
 libgz-rotary-msgs-dev
+libgz-rotary-plugin-dev
 libgz-rotary-tools-dev
 libgz-rotary-utils-cli-dev
 libprotobuf-dev

@@ -39,6 +39,7 @@ RUN /bin/sh -c 'echo "deb [trusted=yes] http://packages.osrfoundation.org/gazebo
     libgz-cmake5-dev \
     libgz-math9-dev \
     libgz-msgs12-dev \
+    libgz-plugin5-dev \
     libgz-utils4-cli-dev \
     libgflags-dev \
  && apt-get clean

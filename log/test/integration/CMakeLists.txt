@@ -43,3 +43,4 @@ foreach(test_target ${logging_tests})
   target_compile_definitions(${test_target}
     PRIVATE GZ_TRANSPORT_LOG_SQL_PATH="${PROJECT_SOURCE_DIR}/log/sql")
 endforeach()
+gz_transport_test_with_plugin(INTEGRATION_recorder INTEGRATION_playback)
